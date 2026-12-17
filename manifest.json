@@ -1,6 +1,6 @@
 {
-  "name": "GV Stammtisch – Bewertungstool",
-  "short_name": "GV Tasting",
+  "name": "GVS – GV Stammtisch Bewertungstool",
+  "short_name": "GVS",
   "description": "Bewertungstool für die private Blind-Verkostungsrunde",
   "start_url": "./index.html",
   "scope": "./",

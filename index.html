@@ -5,19 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="GV Tasting" />
+<meta name="apple-mobile-web-app-title" content="GVS" />
 <title>GV Stammtisch – Bewertungstool</title>
+<link rel="icon" href="icon.svg" />
+<link rel="apple-touch-icon" href="icon.svg" />
 <link rel="manifest" href="manifest.json" />
 <style>
   :root {
     --bg: #0f1115; --card: #1a1e27; --card2: #222735; --line: #2e3546;
     --text: #e8ecf3; --muted: #8b94a8; --green: #4ade80; --green-dim: #14532d;
-    --accent: #a3e635; --danger: #f87171; --gold: #fbbf24;
+    --accent: #a3e635; --danger: #f87171; --gold: #fbbf24; --red: #ef4444;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
   #app { max-width: 720px; margin: 0 auto; padding: 16px 14px 90px; }
   h1 { font-size: 1.5rem; margin: 8px 0 2px; } h2 { font-size: 1.15rem; margin: 22px 0 8px; color: var(--accent); }
+  h3 { font-size: .95rem; margin: 10px 0 4px; color: var(--muted); }
   .sub { color: var(--muted); font-size: .88rem; margin-bottom: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   input, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
@@ -39,10 +42,12 @@
   .sliders label { display: flex; justify-content: space-between; font-size: .92rem; margin-bottom: 4px; }
   .sliders .val { color: var(--accent); font-weight: 700; }
   input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); background: transparent; border: none; padding: 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .chip { padding: 7px 12px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line);
-    font-size: .85rem; cursor: pointer; }
+    font-size: .85rem; cursor: pointer; user-select: none; }
   .chip.on { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+  .chip.on.neg { background: #3b1414; border-color: var(--red); color: var(--danger); }
+  .hint { font-size: .78rem; color: var(--muted); margin: 4px 0 0; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; }
@@ -57,8 +62,10 @@
   .reveal { background: linear-gradient(135deg, #1a2e1a, #1a1e27); border-color: var(--green); }
   .big-score { font-size: 2.4rem; font-weight: 800; color: var(--accent); }
   .note { font-size: .8rem; color: var(--muted); line-height: 1.5; }
-  textarea { width: 100%; min-height: 60px; background: var(--card2); color: var(--text); border: 1px solid var(--line);
+  textarea { width: 100%; min-height: 70px; background: var(--card2); color: var(--text); border: 1px solid var(--line);
     border-radius: 10px; padding: 10px; font-size: .95rem; font-family: inherit; }
+  .logo { font-weight: 800; letter-spacing: .04em; }
+  .logo .g { color: var(--green); } .logo .r { color: var(--red); } .logo .y { color: var(--gold); }
 </style>
 </head>
 <body>
@@ -71,19 +78,27 @@
 </nav>
 <script>
 /* ---------- State ---------- */
-const LS = 'gv-tasting-v1';
-const CRITERIA = ['Optik','Geruch','Geschmack','Wirkung','Burn'];
+const LS = 'gv-tasting-v2';
+const OPTIK_TAGS = ['Dichte Blüte','Kristallin / viele Trichome','Orange Pistille','Violett blush','Sauber getrimmt','Grober Trim','Zu trocken','Zu feucht','Viele Blätter / Stängel'];
+const GESCHMACK_TAGS = ['Süß','Fruchtig','Erdig','Holzig','Zitrus','Pfeffrig','Blumig','Harzig','Käse / Ferment','Grasig / Heu','Minze','Schokolade'];
+const WIRKUNG_TAGS = ['Entspannt','Euphorisch','Kreativ','Fokussiert','Schläfrig','Gesprächig','Körperlich / Couch-Lock','Ganzkörper-Wärme'];
+const NEBENWIRKUNG_TAGS = ['Mundtrockenheit','Rote Augen','Schwindel','Herzklopfen','Kopfschmerzen','Paranoia','Konzentrationsprobleme','Appetit ↑'];
 const TERPENES = ['Myrcen (erdig)','Limonen (Zitrus)','Caryophyllen (pfeffrig)','Pinen (Kiefer)','Linalool (Blumen)','Terpinolen (tropisch)','Humulen (Hopfen)','keine Ahnung'];
+const GENETIK = ['Indica','Sativa','Hybrid'];
 let S = load();
 function load(){ try { return JSON.parse(localStorage.getItem(LS)) || fresh(); } catch(e){ return fresh(); } }
 function fresh(){ return { password:'', members:[], session:null, ratings:{}, history:[] }; }
 function save(){ localStorage.setItem(LS, JSON.stringify(S)); }
 function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function newRating(){ return { optik:3, optikTags:[], geschmack:[], wirkung:[], neben:[], guess:{ strain:'', terpene:'', thc:null, genetik:'', notes:'' } }; }
+
+/* ---------- Logo ---------- */
+function logo(size){ return `<span class="logo" style="font-size:${size||'1.5rem'}"><span class="g">G</span><span class="r">V</span><span class="y">S</span></span>`; }
 
 /* ---------- Auth ---------- */
 function renderAuth(){
   app.innerHTML = `
-    <h1>🌿 GV Stammtisch</h1><p class="sub">Bewertungstool für die Blind-Verkostung</p>
+    <h1>${logo('1.5rem')} GV Stammtisch</h1><p class="sub">Bewertungstool für die Blind-Verkostung</p>
     <div class="card">
       ${S.password ? '' : `<p class="note">Erster Start: Lege ein gemeinsames Runden-Passwort fest. Es wird nur lokal auf den Geräten gespeichert.</p>`}
       <input id="pw" type="password" placeholder="${S.password ? 'Runden-Passwort' : 'Neues Runden-Passwort'}" />
@@ -113,6 +128,26 @@ function render(){
   window.scrollTo(0,0);
 }
 
+function myRating(){
+  if (!S.session) return null;
+  const r = S.ratings[me()] = S.ratings[me()] || {};
+  const p = r[S.session.code] = r[S.session.code] || newRating();
+  return p;
+}
+function toggleTag(arrKey, tag){
+  const p = myRating(); if (!p) return;
+  const arr = p[arrKey] = p[arrKey] || [];
+  const i = arr.indexOf(tag);
+  if (i >= 0) arr.splice(i,1); else arr.push(tag);
+  save(); render();
+}
+function tagGroup(title, arrKey, tags, neg){
+  const p = myRating();
+  const chosen = (p && p[arrKey]) || [];
+  const chips = tags.map(t => `<span class="chip ${chosen.includes(t) ? 'on' + (neg ? ' neg' : '') : ''}" onclick="toggleTag('${arrKey}','${esc(t)}')">${t}</span>`).join('');
+  return `<h3>${title}</h3><div class="tags">${chips}</div>`;
+}
+
 /* ---------- Setup ---------- */
 function renderSetup(){
   const m = S.members.map((p,i) => `
@@ -123,7 +158,7 @@ function renderSetup(){
       <button class="small danger fit" onclick="removeMember(${i})">✕</button>
     </div>`).join('');
   app.innerHTML = `
-    <h1>⚙️ Setup</h1><p class="sub">Teilnehmer · Session · Daten</p>
+    <h1>${logo('1.3rem')} ⚙️ Setup</h1><p class="sub">Teilnehmer · Session · Daten</p>
     <div class="card"><h2 style="margin-top:0">Teilnehmer</h2>
       ${m || '<p class="note">Noch niemand eingetragen.</p>'}
       <div class="row"><input id="newName" placeholder="Neuer Teilnehmer (Stamm oder Gast)" />
@@ -153,7 +188,7 @@ function addMember(){
 function exportData(){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,2)], {type:'application/json'}));
-  a.download = 'gv-tasting-daten.json'; a.click();
+  a.download = 'gvs-tasting-daten.json'; a.click();
 }
 function importData(inp){
   const f = inp.files[0]; if (!f) return;
@@ -168,88 +203,102 @@ function renderTasting(){
     <div class="card"><div class="row"><input id="probe" placeholder="Probe-Code, z. B. „Probe A“" />
       <button class="fit" onclick="startSession()">Start</button></div></div>`; return; }
   const sess = S.session;
-  const sliders = CRITERIA.map(c => {
-    const v = (S.ratings[me()]?.[sess.code]?.[c]) ?? 3;
-    return `<div class="crit"><label>${c} <span class="val" id="v-${c}">${v.toFixed(1)}</span></label>
-      <input type="range" min="1" max="5" step="0.5" value="${v}" oninput="setCrit('${c}', this.value)" /></div>`;
-  }).join('');
-  const terpens = TERPENES.map(t => `<span class="chip ${guess()?.terpene === t ? 'on' : ''}" onclick="setGuess('terpene','${esc(t)}')">${t}</span>`).join('');
+  const p = myRating();
+  const optikVal = p.optik ?? 3;
+  const genOpts = GENETIK.map(g => `<span class="chip ${(p.guess.genetik===g)?'on':''}" onclick="setGuess('genetik','${g}')">${g}</span>`).join('');
+  const terpens = TERPENES.map(t => `<span class="chip ${p.guess.terpene === t ? 'on' : ''}" onclick="setGuess('terpene','${esc(t)}')">${t}</span>`).join('');
   app.innerHTML = `
     ${header('👃 Verkosten', `Probe: <b>${esc(sess.code)}</b> · Du bewertest als: <b>${esc(me())}</b>`)}
     <div class="card">
       <div class="row"><select id="who" onchange="S.ratings[me()] && (me.id = null); currentUser = this.value; save(); render();" style="flex:1">
-        ${S.members.map(p => `<option ${p.name === me() ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+        ${S.members.map(x => `<option ${x.name === me() ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       <p class="note">Nicht dabei? Teilnehmer im Setup anlegen (auch als Gast).</p>
     </div>
-    <div class="card sliders">${sliders}</div>
+    <div class="card sliders">
+      <div class="crit"><label>Optik der Blüten (1–5) <span class="val" id="v-optik">${optikVal.toFixed(1)}</span></label>
+        <input type="range" min="1" max="5" step="0.5" value="${optikVal}" oninput="setOptik(this.value)" /></div>
+      ${tagGroup('Optik: Auffälligkeiten','optikTags',OPTIK_TAGS)}
+    </div>
+    <div class="card">
+      ${tagGroup('Geschmack (Mehrfachauswahl)','geschmack',GESCHMACK_TAGS)}
+    </div>
+    <div class="card">
+      ${tagGroup('Wirkung','wirkung',WIRKUNG_TAGS)}
+      ${tagGroup('Nebenwirkungen','neben',NEBENWIRKUNG_TAGS,true)}
+    </div>
     <div class="card"><h2 style="margin-top:0">🤔 Dein Tipp</h2>
-      <input placeholder="Vermutete Sorte" value="${esc(guess()?.strain || '')}" onchange="setGuess('strain', this.value)" />
-      <p class="note" style="margin:8px 0 2px">Dominantes Terpen:</p><div class="chips">${terpens}</div>
-      <input type="number" step="0.1" min="0" max="40" placeholder="Geschätzter THC-Gehalt in %" value="${guess()?.thc ?? ''}" onchange="setGuess('thc', parseFloat(this.value))" style="margin-top:8px" />
-      <textarea placeholder="Notizen (Aroma, Eindruck …)" onchange="setGuess('notes', this.value)">${esc(guess()?.notes || '')}</textarea>
+      <input placeholder="Vermutete Sorte" value="${esc(p.guess.strain || '')}" onchange="setGuess('strain', this.value)" />
+      <p class="hint">Vermutete Genetik:</p><div class="tags">${genOpts}</div>
+      <p class="hint">Dominantes Terpen (nach bloomwell-Kriterien):</p><div class="tags">${terpens}</div>
+      <input type="number" step="0.1" min="0" max="40" placeholder="Geschätzter THC-Gehalt in %" value="${p.guess.thc ?? ''}" onchange="setGuess('thc', parseFloat(this.value))" style="margin-top:8px" />
+      <p class="hint">Notizen & Anmerkungen (Aroma, Eindruck, Verarbeitungsqualität …):</p>
+      <textarea placeholder="Notizen, Anmerkungen, Eindruck …" onchange="setGuess('notes', this.value)">${esc(p.guess.notes || '')}</textarea>
     </div>
     <div class="card"><div class="row"><button class="ghost" onclick="if(confirm('Runde beenden und zur Enthüllung?')){ go('reveal'); }">✅ Bewertung abgeben → Enthüllung</button></div></div>`;
 }
 function header(h, sub){ return `<h1>${h}</h1><p class="sub">${sub}</p>`; }
 function me(){ return currentUser || S.members[0]?.name || ''; }
 let currentUser = null;
-function guess(){ return S.ratings[me()]?.[S.session?.code]?.guess; }
-function setCrit(c, v){
-  const r = S.ratings[me()] = S.ratings[me()] || {};
-  const p = r[S.session.code] = r[S.session.code] || { Optik:3, Geruch:3, Geschmack:3, Wirkung:3, Burn:3, guess:{} };
-  p[c] = parseFloat(v); document.getElementById('v-'+c).textContent = parseFloat(v).toFixed(1); save();
-}
-function setGuess(k, v){ const r = S.ratings[me()]; if (!r || !r[S.session.code]) return; r[S.session.code].guess = r[S.session.code].guess || {}; r[S.session.code].guess[k] = v; save(); }
+function setOptik(v){ const p = myRating(); if (!p) return; p.optik = parseFloat(v); document.getElementById('v-optik').textContent = parseFloat(v).toFixed(1); save(); }
+function setGuess(k, v){ const p = myRating(); if (!p) return; p.guess[k] = v; save(); if (k === 'genetik') render(); }
 function startSession(){
   const code = document.getElementById('probe').value.trim(); if (!code) return;
   S.session = { code, started: new Date().toISOString() }; save(); render();
 }
 
 /* ---------- Reveal & Scoring ---------- */
+function listSummary(arr){ return (arr && arr.length) ? arr.join(', ') : '–'; }
 function renderReveal(){
   if (!S.session) { app.innerHTML = header('🎭 Enthüllung','Keine laufende Runde.') + '<div class="card"><button onclick="go(\'tasting\')">Zur Verkostung</button></div>'; return; }
   const sess = S.session, code = sess.code;
   const man = sess.manufacturer || {};
-  const avg = c => { const vals = S.members.map(p => S.ratings[p.name]?.[code]?.[c]).filter(v => v != null);
+  const avgOptik = () => { const vals = S.members.map(p => S.ratings[p.name]?.[code]?.optik).filter(v => v != null);
     return vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length) : null; };
-  const rows = CRITERIA.map(c => { const a = avg(c); return `<tr><td>${c}</td><td class="num">${a == null ? '–' : a.toFixed(1)}</td></tr>`; }).join('');
+  const a = avgOptik();
+  const genOpts = GENETIK.map(g => `<span class="chip ${(man.genetik===g)?'on':''}" onclick="setMan('genetik','${g}')">${g}</span>`).join('');
+  const terpens = TERPENES.map(t => `<span class="chip ${(man.terpene===t)?'on':''}" onclick="setMan('terpene','${esc(t)}')">${t}</span>`).join('');
   app.innerHTML = `
     ${header('🎭 Enthüllung', `Probe: <b>${esc(code)}</b>`)}
     <div class="card"><h2 style="margin-top:0">Rundenbewertung (Ø aller Teilnehmer)</h2>
-      <table><tr><th>Kriterium</th><th class="num">Ø 1–5</th></tr>${rows}</table></div>
+      <table><tr><th>Kriterium</th><th class="num">Ø 1–5</th></tr>
+        <tr><td>Optik</td><td class="num">${a == null ? '–' : a.toFixed(1)}</td></tr></table>
+      <p class="note">Geschmack, Wirkung & Nebenwirkungen der Runde:</p>
+      ${S.members.map(p => { const r = S.ratings[p.name]?.[code]; if (!r) return '';
+        return `<div class="person"><span style="flex:1;font-size:.85rem"><b>${esc(p.name)}</b>: 👁 ${r.optikTags?.length ? listSummary(r.optikTags) : '–'} · 👅 ${listSummary(r.geschmack)} · ⚡ ${listSummary(r.wirkung)}${(r.neben && r.neben.length) ? ' · ⚠️ ' + listSummary(r.neben) : ''}</span></div>`; }).join('')}
+    </div>
     <div class="card"><h2 style="margin-top:0">Herstellerangaben eintragen</h2>
       <input placeholder="Sorte" value="${esc(man.strain || '')}" onchange="setMan('strain', this.value)" />
       <input placeholder="Züchter / Hersteller" value="${esc(man.breeder || '')}" onchange="setMan('breeder', this.value)" />
       <input type="number" step="0.1" placeholder="THC-Gehalt %" value="${man.thc ?? ''}" onchange="setMan('thc', parseFloat(this.value))" />
-      <div class="row"><select id="manTerp" onchange="setMan('terpene', this.value)">
-        <option value="">Dominantes Terpen wählen…</option>
-        ${TERPENES.map(t => `<option ${man.terpene === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <p class="hint">Genetik (Indica / Sativa / Hybrid):</p><div class="tags">${genOpts}</div>
+      <p class="hint">Dominantes Terpen:</p><div class="tags">${terpens}</div>
       <div class="row" style="margin-top:10px"><button onclick="finishSession()">🏁 Auswerten & archivieren</button></div>
     </div>
     <div class="card"><h2 style="margin-top:0">Tipps der Runde</h2>
-      ${S.members.map(p => { const g = S.ratings[p.name]?.[code]?.guess; if (!g) return '';
-        return `<div class="person"><span style="flex:1">${esc(p.name)} tippte: <b>${esc(g.strain || '?')}</b>${g.terpene ? ' · ' + esc(g.terpene.split(' (')[0]) : ''}${g.thc != null && !isNaN(g.thc) ? ' · ' + g.thc + ' % THC' : ''}</span></div>`; }).join('') || '<p class="note">Keine Tipps abgegeben.</p>'}
+      ${S.members.map(p => { const r = S.ratings[p.name]?.[code]; const g = r?.guess; if (!g || (!g.strain && !g.genetik)) return '';
+        return `<div class="person"><span style="flex:1;font-size:.85rem">${esc(p.name)} tippte: <b>${esc(g.strain || '?')}</b>${g.genetik ? ' · ' + esc(g.genetik) : ''}${g.terpene ? ' · ' + esc(g.terpene.split(' (')[0]) : ''}${g.thc != null && !isNaN(g.thc) ? ' · ' + g.thc + ' % THC' : ''}</span></div>`; }).join('') || '<p class="note">Keine Tipps abgegeben.</p>'}
     </div>`;
 }
-function setMan(k, v){ S.session.manufacturer = S.session.manufacturer || {}; S.session.manufacturer[k] = v; save(); }
+function setMan(k, v){ S.session.manufacturer = S.session.manufacturer || {}; S.session.manufacturer[k] = v; save(); if (k === 'genetik' || k === 'terpene') render(); }
 function finishSession(){
   const sess = S.session, code = sess.code, man = sess.manufacturer || {};
   if (!man.strain) { alert('Bitte mindestens die Sorte eintragen.'); return; }
-  // Punkte: Sorte 3 / Genetik-Linie 1 · Terpen 2 · THC ±2% 1
+  // Punkte: Sorte 3 / Genetik-Linie 1 · Genetik-Typ 2 · Terpen 2 · THC ±2% 1
   const scores = {};
   S.members.forEach(p => {
-    const g = S.ratings[p.name]?.[code]?.guess; if (!g) return;
+    const r = S.ratings[p.name]?.[code]; const g = r?.guess; if (!g) return;
     let pts = 0; const why = [];
     const gs = (g.strain || '').toLowerCase().trim(), ms = man.strain.toLowerCase().trim();
     if (gs && gs === ms) { pts += 3; why.push('Sorte exakt (+3)'); }
     else if (gs && (gs.includes(ms.split(' ')[0]) || ms.includes(gs.split(' ')[0]))) { pts += 1; why.push('gleiche Linie (+1)'); }
+    if (g.genetik && man.genetik && g.genetik === man.genetik) { pts += 2; why.push('Genetik (+2)'); }
     if (g.terpene && man.terpene && g.terpene === man.terpene) { pts += 2; why.push('Terpen (+2)'); }
     if (g.thc != null && !isNaN(g.thc) && man.thc != null && !isNaN(man.thc) && Math.abs(g.thc - man.thc) <= 2) { pts += 1; why.push('THC ±2 % (+1)'); }
     scores[p.name] = { pts, why };
   });
   S.history.unshift({ date: new Date().toISOString().slice(0,10), code, strain: man.strain, breeder: man.breeder || '', manufacturer: man,
-    averages: Object.fromEntries(CRITERIA.map(c => { const vals = S.members.map(x => S.ratings[x.name]?.[code]?.[c]).filter(v => v != null);
-      return [c, vals.length ? +(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : null]; })),
+    averages: { Optik: (() => { const vals = S.members.map(x => S.ratings[x.name]?.[code]?.optik).filter(v => v != null);
+      return vals.length ? +(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : null; })() },
     scores, participants: S.members.map(p => p.name) });
   Object.keys(S.ratings).forEach(p => delete S.ratings[p][code]);
   S.session = null; save(); go('score');
@@ -263,12 +312,11 @@ function renderScore(){
     ${header('🏆 Punkte', 'Highscore über alle archivierten Runden')}
     <div class="card">${board.length ? `<table><tr><th>#</th><th>Teilnehmer</th><th class="num">Punkte</th></tr>
       ${board.map(([p, t], i) => `<tr><td>${['🥇','🥈','🥉'][i] || i+1}</td><td>${esc(p)}</td><td class="num ok">${t}</td></tr>`).join('')}</table>`
-      : '<p class="note">Noch keine abgeschlossenen Runden. Erst verkosten, dann enthüllen – dann steht hier wer den besten Gaumen hat. 🍷</p>'}</div>
+      : '<p class="note">Noch keine abgeschlossenen Runden. Erst verkosten, dann enthüllen – dann steht hier, wer den besten Gaumen hat. 🍷</p>'}</div>
     <div class="card"><h2 style="margin-top:0">Archiv</h2>
       ${S.history.map(h => `<div class="card" style="background:var(--card2)">
-        <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''}
-        <table style="margin-top:8px"><tr>${CRITERIA.map(c => `<th>${c}</th>`).join('')}</tr>
-        <tr>${CRITERIA.map(c => `<td class="num">${h.averages[c] ?? '–'}</td>`).join('')}</tr></table>
+        <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''} ${h.manufacturer?.genetik ? `<span class="pill">${esc(h.manufacturer.genetik)}</span>` : ''}
+        <table style="margin-top:8px"><tr><th>Optik Ø</th></tr><tr><td class="num">${h.averages?.Optik ?? '–'}</td></tr></table>
         ${Object.entries(h.scores || {}).map(([p, s]) => `<p class="note" style="margin:6px 0 0">${esc(p)}: <b>${s.pts} Pkt.</b> ${s.why.length ? '· ' + esc(s.why.join(', ')) : ''}</p>`).join('')}
       </div>`).join('') || '<p class="note">Leer.</p>'}</div>`;
 }
