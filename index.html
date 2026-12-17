@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="GV Tasting" />
+<title>GV Stammtisch – Bewertungstool</title>
+<link rel="manifest" href="manifest.json" />
+<style>
+  :root {
+    --bg: #0f1115; --card: #1a1e27; --card2: #222735; --line: #2e3546;
+    --text: #e8ecf3; --muted: #8b94a8; --green: #4ade80; --green-dim: #14532d;
+    --accent: #a3e635; --danger: #f87171; --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  #app { max-width: 720px; margin: 0 auto; padding: 16px 14px 90px; }
+  h1 { font-size: 1.5rem; margin: 8px 0 2px; } h2 { font-size: 1.15rem; margin: 22px 0 8px; color: var(--accent); }
+  .sub { color: var(--muted); font-size: .88rem; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  input, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card2); color: var(--text); font-size: 1rem; margin: 4px 0; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button { padding: 11px 16px; border-radius: 10px; border: none; background: var(--accent); color: #111;
+    font-size: 1rem; font-weight: 600; cursor: pointer; }
+  button.ghost { background: var(--card2); color: var(--text); border: 1px solid var(--line); }
+  button.small { padding: 6px 10px; font-size: .82rem; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; } .row > .fit { flex: 0 0 auto; }
+  .person { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .person input { margin: 0; }
+  .person .tag { flex: 0 0 auto; font-size: .7rem; padding: 3px 8px; border-radius: 999px;
+    background: var(--green-dim); color: var(--green); border: 1px solid var(--green); }
+  .person .tag.guest { background: #3b2f14; color: var(--gold); border-color: var(--gold); }
+  .sliders .crit { margin: 12px 0; }
+  .sliders label { display: flex; justify-content: space-between; font-size: .92rem; margin-bottom: 4px; }
+  .sliders .val { color: var(--accent); font-weight: 700; }
+  input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); background: transparent; border: none; padding: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { padding: 7px 12px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line);
+    font-size: .85rem; cursor: pointer; }
+  .chip.on { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; }
+  td.num, th.num { text-align: right; }
+  .pill { font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); }
+  .ok { color: var(--green); font-weight: 700; }
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15,17,21,.95); border-top: 1px solid var(--line);
+    display: flex; backdrop-filter: blur(8px); padding-bottom: env(safe-area-inset-bottom); }
+  .nav button { flex: 1; background: none; color: var(--muted); border-radius: 0; padding: 12px 4px; font-weight: 500; font-size: .8rem; }
+  .nav button.on { color: var(--accent); font-weight: 700; }
+  .hidden { display: none; }
+  .reveal { background: linear-gradient(135deg, #1a2e1a, #1a1e27); border-color: var(--green); }
+  .big-score { font-size: 2.4rem; font-weight: 800; color: var(--accent); }
+  .note { font-size: .8rem; color: var(--muted); line-height: 1.5; }
+  textarea { width: 100%; min-height: 60px; background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px; font-size: .95rem; font-family: inherit; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav class="nav hidden" id="nav">
+  <button data-view="tasting" onclick="go('tasting')">👃 Verkosten</button>
+  <button data-view="reveal" onclick="go('reveal')">🎭 Enthüllung</button>
+  <button data-view="score" onclick="go('score')">🏆 Punkte</button>
+  <button data-view="setup" onclick="go('setup')">⚙️ Setup</button>
+</nav>
+<script>
+/* ---------- State ---------- */
+const LS = 'gv-tasting-v1';
+const CRITERIA = ['Optik','Geruch','Geschmack','Wirkung','Burn'];
+const TERPENES = ['Myrcen (erdig)','Limonen (Zitrus)','Caryophyllen (pfeffrig)','Pinen (Kiefer)','Linalool (Blumen)','Terpinolen (tropisch)','Humulen (Hopfen)','keine Ahnung'];
+let S = load();
+function load(){ try { return JSON.parse(localStorage.getItem(LS)) || fresh(); } catch(e){ return fresh(); } }
+function fresh(){ return { password:'', members:[], session:null, ratings:{}, history:[] }; }
+function save(){ localStorage.setItem(LS, JSON.stringify(S)); }
+function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* ---------- Auth ---------- */
+function renderAuth(){
+  app.innerHTML = `
+    <h1>🌿 GV Stammtisch</h1><p class="sub">Bewertungstool für die Blind-Verkostung</p>
+    <div class="card">
+      ${S.password ? '' : `<p class="note">Erster Start: Lege ein gemeinsames Runden-Passwort fest. Es wird nur lokal auf den Geräten gespeichert.</p>`}
+      <input id="pw" type="password" placeholder="${S.password ? 'Runden-Passwort' : 'Neues Runden-Passwort'}" />
+      <div class="row"><button onclick="login()">Eintreten</button></div>
+      <p class="note">Hinweis: Das Passwort schützt vor schnellen Blicken, ist aber – wie bei einer reinen Browser-App ohne Server – kein Hochsicherheitstrakt. 🕵️</p>
+    </div>`;
+  document.getElementById('nav').classList.add('hidden');
+  document.getElementById('pw').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+}
+function login(){
+  const pw = document.getElementById('pw').value;
+  if (!pw) return;
+  if (!S.password) { S.password = pw; save(); }
+  if (pw !== S.password) { alert('Falsches Passwort'); return; }
+  sessionStorage.setItem('gv-auth','1'); go('tasting');
+}
+
+/* ---------- Views ---------- */
+function go(v){ view = v; render(); }
+let view = 'tasting';
+
+function render(){
+  if (sessionStorage.getItem('gv-auth') !== '1' || !S.password) { renderAuth(); return; }
+  document.getElementById('nav').classList.remove('hidden');
+  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  ({ tasting: renderTasting, reveal: renderReveal, score: renderScore, setup: renderSetup })[view]();
+  window.scrollTo(0,0);
+}
+
+/* ---------- Setup ---------- */
+function renderSetup(){
+  const m = S.members.map((p,i) => `
+    <div class="person">
+      <input value="${esc(p.name)}" onchange="renameMember(${i}, this.value)" placeholder="Name" />
+      <span class="tag ${p.guest ? 'guest' : ''}">${p.guest ? 'Gast' : 'Stamm'}</span>
+      <button class="small ghost fit" onclick="toggleGuest(${i})" title="Stamm/Gast wechseln">⇄</button>
+      <button class="small danger fit" onclick="removeMember(${i})">✕</button>
+    </div>`).join('');
+  app.innerHTML = `
+    <h1>⚙️ Setup</h1><p class="sub">Teilnehmer · Session · Daten</p>
+    <div class="card"><h2 style="margin-top:0">Teilnehmer</h2>
+      ${m || '<p class="note">Noch niemand eingetragen.</p>'}
+      <div class="row"><input id="newName" placeholder="Neuer Teilnehmer (Stamm oder Gast)" />
+        <select id="newType" style="flex:0 0 110px"><option value="member">Stamm</option><option value="guest">Gast</option></select></div>
+      <div class="row"><button onclick="addMember()">Hinzufügen</button></div>
+      <p class="note">Namen können jederzeit hier geändert werden – bewertete Runden bleiben erhalten.</p>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Passwort</h2>
+      <div class="row"><input id="pw2" type="password" placeholder="Neues Passwort setzen" /><button class="fit ghost" onclick="setPw()">Setzen</button></div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Daten</h2>
+      <div class="row"><button class="ghost" onclick="exportData()">⬇️ Export (JSON)</button>
+        <button class="ghost" onclick="document.getElementById('imp').click()">⬆️ Import</button></div>
+      <input type="file" id="imp" accept=".json" class="hidden" onchange="importData(this)" />
+      <p class="note">Alle Daten liegen lokal im Browser jedes Geräts. Für die Auswertung am PC: Export auf dem Handy, Import am PC (oder umgekehrt).</p>
+      <button class="danger" onclick="if(confirm('Wirklich ALLE Daten löschen?')){ S = fresh(); save(); render(); }">Alles zurücksetzen</button>
+    </div>`;
+}
+function setPw(){ const v = document.getElementById('pw2').value; if (v) { S.password = v; save(); alert('Passwort geändert.'); } }
+function renameMember(i, v){ S.members[i].name = v.trim() || S.members[i].name; save(); }
+function toggleGuest(i){ S.members[i].guest = !S.members[i].guest; save(); render(); }
+function removeMember(i){ if (confirm('Teilnehmer entfernen?')) { S.members.splice(i,1); save(); render(); } }
+function addMember(){
+  const n = document.getElementById('newName').value.trim(); if (!n) return;
+  S.members.push({ name: n, guest: document.getElementById('newType').value === 'guest' }); save(); render();
+}
+function exportData(){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,2)], {type:'application/json'}));
+  a.download = 'gv-tasting-daten.json'; a.click();
+}
+function importData(inp){
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { try { S = JSON.parse(r.result); save(); render(); alert('Import ok.'); } catch(e){ alert('Keine gültige Datei.'); } };
+  r.readAsText(f);
+}
+
+/* ---------- Tasting ---------- */
+function renderTasting(){
+  if (!S.session) { app.innerHTML = `${header('👃 Verkosten','Noch keine laufende Runde')}
+    <div class="card"><div class="row"><input id="probe" placeholder="Probe-Code, z. B. „Probe A“" />
+      <button class="fit" onclick="startSession()">Start</button></div></div>`; return; }
+  const sess = S.session;
+  const sliders = CRITERIA.map(c => {
+    const v = (S.ratings[me()]?.[sess.code]?.[c]) ?? 3;
+    return `<div class="crit"><label>${c} <span class="val" id="v-${c}">${v.toFixed(1)}</span></label>
+      <input type="range" min="1" max="5" step="0.5" value="${v}" oninput="setCrit('${c}', this.value)" /></div>`;
+  }).join('');
+  const terpens = TERPENES.map(t => `<span class="chip ${guess()?.terpene === t ? 'on' : ''}" onclick="setGuess('terpene','${esc(t)}')">${t}</span>`).join('');
+  app.innerHTML = `
+    ${header('👃 Verkosten', `Probe: <b>${esc(sess.code)}</b> · Du bewertest als: <b>${esc(me())}</b>`)}
+    <div class="card">
+      <div class="row"><select id="who" onchange="S.ratings[me()] && (me.id = null); currentUser = this.value; save(); render();" style="flex:1">
+        ${S.members.map(p => `<option ${p.name === me() ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <p class="note">Nicht dabei? Teilnehmer im Setup anlegen (auch als Gast).</p>
+    </div>
+    <div class="card sliders">${sliders}</div>
+    <div class="card"><h2 style="margin-top:0">🤔 Dein Tipp</h2>
+      <input placeholder="Vermutete Sorte" value="${esc(guess()?.strain || '')}" onchange="setGuess('strain', this.value)" />
+      <p class="note" style="margin:8px 0 2px">Dominantes Terpen:</p><div class="chips">${terpens}</div>
+      <input type="number" step="0.1" min="0" max="40" placeholder="Geschätzter THC-Gehalt in %" value="${guess()?.thc ?? ''}" onchange="setGuess('thc', parseFloat(this.value))" style="margin-top:8px" />
+      <textarea placeholder="Notizen (Aroma, Eindruck …)" onchange="setGuess('notes', this.value)">${esc(guess()?.notes || '')}</textarea>
+    </div>
+    <div class="card"><div class="row"><button class="ghost" onclick="if(confirm('Runde beenden und zur Enthüllung?')){ go('reveal'); }">✅ Bewertung abgeben → Enthüllung</button></div></div>`;
+}
+function header(h, sub){ return `<h1>${h}</h1><p class="sub">${sub}</p>`; }
+function me(){ return currentUser || S.members[0]?.name || ''; }
+let currentUser = null;
+function guess(){ return S.ratings[me()]?.[S.session?.code]?.guess; }
+function setCrit(c, v){
+  const r = S.ratings[me()] = S.ratings[me()] || {};
+  const p = r[S.session.code] = r[S.session.code] || { Optik:3, Geruch:3, Geschmack:3, Wirkung:3, Burn:3, guess:{} };
+  p[c] = parseFloat(v); document.getElementById('v-'+c).textContent = parseFloat(v).toFixed(1); save();
+}
+function setGuess(k, v){ const r = S.ratings[me()]; if (!r || !r[S.session.code]) return; r[S.session.code].guess = r[S.session.code].guess || {}; r[S.session.code].guess[k] = v; save(); }
+function startSession(){
+  const code = document.getElementById('probe').value.trim(); if (!code) return;
+  S.session = { code, started: new Date().toISOString() }; save(); render();
+}
+
+/* ---------- Reveal & Scoring ---------- */
+function renderReveal(){
+  if (!S.session) { app.innerHTML = header('🎭 Enthüllung','Keine laufende Runde.') + '<div class="card"><button onclick="go(\'tasting\')">Zur Verkostung</button></div>'; return; }
+  const sess = S.session, code = sess.code;
+  const man = sess.manufacturer || {};
+  const avg = c => { const vals = S.members.map(p => S.ratings[p.name]?.[code]?.[c]).filter(v => v != null);
+    return vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length) : null; };
+  const rows = CRITERIA.map(c => { const a = avg(c); return `<tr><td>${c}</td><td class="num">${a == null ? '–' : a.toFixed(1)}</td></tr>`; }).join('');
+  app.innerHTML = `
+    ${header('🎭 Enthüllung', `Probe: <b>${esc(code)}</b>`)}
+    <div class="card"><h2 style="margin-top:0">Rundenbewertung (Ø aller Teilnehmer)</h2>
+      <table><tr><th>Kriterium</th><th class="num">Ø 1–5</th></tr>${rows}</table></div>
+    <div class="card"><h2 style="margin-top:0">Herstellerangaben eintragen</h2>
+      <input placeholder="Sorte" value="${esc(man.strain || '')}" onchange="setMan('strain', this.value)" />
+      <input placeholder="Züchter / Hersteller" value="${esc(man.breeder || '')}" onchange="setMan('breeder', this.value)" />
+      <input type="number" step="0.1" placeholder="THC-Gehalt %" value="${man.thc ?? ''}" onchange="setMan('thc', parseFloat(this.value))" />
+      <div class="row"><select id="manTerp" onchange="setMan('terpene', this.value)">
+        <option value="">Dominantes Terpen wählen…</option>
+        ${TERPENES.map(t => `<option ${man.terpene === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row" style="margin-top:10px"><button onclick="finishSession()">🏁 Auswerten & archivieren</button></div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Tipps der Runde</h2>
+      ${S.members.map(p => { const g = S.ratings[p.name]?.[code]?.guess; if (!g) return '';
+        return `<div class="person"><span style="flex:1">${esc(p.name)} tippte: <b>${esc(g.strain || '?')}</b>${g.terpene ? ' · ' + esc(g.terpene.split(' (')[0]) : ''}${g.thc != null && !isNaN(g.thc) ? ' · ' + g.thc + ' % THC' : ''}</span></div>`; }).join('') || '<p class="note">Keine Tipps abgegeben.</p>'}
+    </div>`;
+}
+function setMan(k, v){ S.session.manufacturer = S.session.manufacturer || {}; S.session.manufacturer[k] = v; save(); }
+function finishSession(){
+  const sess = S.session, code = sess.code, man = sess.manufacturer || {};
+  if (!man.strain) { alert('Bitte mindestens die Sorte eintragen.'); return; }
+  // Punkte: Sorte 3 / Genetik-Linie 1 · Terpen 2 · THC ±2% 1
+  const scores = {};
+  S.members.forEach(p => {
+    const g = S.ratings[p.name]?.[code]?.guess; if (!g) return;
+    let pts = 0; const why = [];
+    const gs = (g.strain || '').toLowerCase().trim(), ms = man.strain.toLowerCase().trim();
+    if (gs && gs === ms) { pts += 3; why.push('Sorte exakt (+3)'); }
+    else if (gs && (gs.includes(ms.split(' ')[0]) || ms.includes(gs.split(' ')[0]))) { pts += 1; why.push('gleiche Linie (+1)'); }
+    if (g.terpene && man.terpene && g.terpene === man.terpene) { pts += 2; why.push('Terpen (+2)'); }
+    if (g.thc != null && !isNaN(g.thc) && man.thc != null && !isNaN(man.thc) && Math.abs(g.thc - man.thc) <= 2) { pts += 1; why.push('THC ±2 % (+1)'); }
+    scores[p.name] = { pts, why };
+  });
+  S.history.unshift({ date: new Date().toISOString().slice(0,10), code, strain: man.strain, breeder: man.breeder || '', manufacturer: man,
+    averages: Object.fromEntries(CRITERIA.map(c => { const vals = S.members.map(x => S.ratings[x.name]?.[code]?.[c]).filter(v => v != null);
+      return [c, vals.length ? +(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : null]; })),
+    scores, participants: S.members.map(p => p.name) });
+  Object.keys(S.ratings).forEach(p => delete S.ratings[p][code]);
+  S.session = null; save(); go('score');
+}
+
+function renderScore(){
+  const totals = {};
+  S.history.forEach(h => Object.entries(h.scores || {}).forEach(([p, s]) => totals[p] = (totals[p] || 0) + s.pts));
+  const board = Object.entries(totals).sort((a,b) => b[1]-a[1]);
+  app.innerHTML = `
+    ${header('🏆 Punkte', 'Highscore über alle archivierten Runden')}
+    <div class="card">${board.length ? `<table><tr><th>#</th><th>Teilnehmer</th><th class="num">Punkte</th></tr>
+      ${board.map(([p, t], i) => `<tr><td>${['🥇','🥈','🥉'][i] || i+1}</td><td>${esc(p)}</td><td class="num ok">${t}</td></tr>`).join('')}</table>`
+      : '<p class="note">Noch keine abgeschlossenen Runden. Erst verkosten, dann enthüllen – dann steht hier wer den besten Gaumen hat. 🍷</p>'}</div>
+    <div class="card"><h2 style="margin-top:0">Archiv</h2>
+      ${S.history.map(h => `<div class="card" style="background:var(--card2)">
+        <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''}
+        <table style="margin-top:8px"><tr>${CRITERIA.map(c => `<th>${c}</th>`).join('')}</tr>
+        <tr>${CRITERIA.map(c => `<td class="num">${h.averages[c] ?? '–'}</td>`).join('')}</tr></table>
+        ${Object.entries(h.scores || {}).map(([p, s]) => `<p class="note" style="margin:6px 0 0">${esc(p)}: <b>${s.pts} Pkt.</b> ${s.why.length ? '· ' + esc(s.why.join(', ')) : ''}</p>`).join('')}
+      </div>`).join('') || '<p class="note">Leer.</p>'}</div>`;
+}
+
+render();
+</script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function (e) { console.warn("SW failed", e); }); }); }</script>
+</body>
+</html>
