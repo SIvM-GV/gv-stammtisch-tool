@@ -4,11 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="GVS" />
+<meta name="apple-mobile-web-app-title" content="GV-S" />
+<meta name="theme-color" content="#0f1115" />
 <title>GV Stammtisch – Bewertungstool</title>
-<link rel="icon" href="icon.svg" />
-<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-180.png" />
 <link rel="manifest" href="manifest.json" />
 <style>
   :root {
@@ -47,6 +50,8 @@
     font-size: .85rem; cursor: pointer; user-select: none; }
   .chip.on { background: var(--green-dim); border-color: var(--green); color: var(--green); }
   .chip.on.neg { background: #3b1414; border-color: var(--red); color: var(--danger); }
+  .chip small { color: var(--muted); font-size: .75rem; }
+  .chip.on small { color: inherit; opacity: .85; }
   .hint { font-size: .78rem; color: var(--muted); margin: 4px 0 0; }
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
@@ -56,7 +61,9 @@
   .ok { color: var(--green); font-weight: 700; }
   .nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15,17,21,.95); border-top: 1px solid var(--line);
     display: flex; backdrop-filter: blur(8px); padding-bottom: env(safe-area-inset-bottom); }
-  .nav button { flex: 1; background: none; color: var(--muted); border-radius: 0; padding: 12px 4px; font-weight: 500; font-size: .8rem; }
+  .nav button { flex: 1; min-width: 0; background: none; color: var(--muted); border-radius: 0; padding: 9px 2px 10px;
+    font-weight: 500; font-size: .7rem; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; }
+  .nav button .ic { font-size: 1.25rem; }
   .nav button.on { color: var(--accent); font-weight: 700; }
   .hidden { display: none; }
   .reveal { background: linear-gradient(135deg, #1a2e1a, #1a1e27); border-color: var(--green); }
@@ -66,31 +73,50 @@
     border-radius: 10px; padding: 10px; font-size: .95rem; font-family: inherit; }
   .logo { font-weight: 800; letter-spacing: .04em; }
   .logo .g { color: var(--green); } .logo .r { color: var(--red); } .logo .y { color: var(--gold); }
+  /* Installieren-Seite */
+  .steps { list-style: none; counter-reset: s; margin: 10px 0 0; padding: 0; }
+  .steps li { counter-increment: s; position: relative; padding: 8px 0 8px 40px; font-size: .95rem; line-height: 1.45; border-bottom: 1px solid var(--line); }
+  .steps li:last-child { border-bottom: none; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 8px; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--green-dim); color: var(--green); border: 1px solid var(--green); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; }
+  .steps svg { width: 1.15em; height: 1.15em; vertical-align: -.2em; color: var(--accent); }
+  .steps b { color: var(--text); }
+  .badge { font-size: .7rem; padding: 2px 8px; border-radius: 999px; background: var(--green-dim); color: var(--green); border: 1px solid var(--green); margin-left: 6px; vertical-align: middle; }
+  .installed { border-color: var(--green); background: linear-gradient(135deg, #1a2e1a, #1a1e27); }
+  .appicon { width: 72px; height: 72px; border-radius: 16px; border: 1px solid var(--line); flex: 0 0 auto; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <nav class="nav hidden" id="nav">
-  <button data-view="tasting" onclick="go('tasting')">👃 Verkosten</button>
-  <button data-view="reveal" onclick="go('reveal')">🎭 Enthüllung</button>
-  <button data-view="score" onclick="go('score')">🏆 Punkte</button>
-  <button data-view="setup" onclick="go('setup')">⚙️ Setup</button>
+  <button data-view="tasting" onclick="go('tasting')"><span class="ic">👃</span>Verkosten</button>
+  <button data-view="reveal" onclick="go('reveal')"><span class="ic">🎭</span>Enthüllung</button>
+  <button data-view="score" onclick="go('score')"><span class="ic">🏆</span>Punkte</button>
+  <button data-view="install" onclick="go('install')"><span class="ic">📲</span>Installieren</button>
+  <button data-view="setup" onclick="go('setup')"><span class="ic">⚙️</span>Setup</button>
 </nav>
 <script>
 /* ---------- State ---------- */
 const LS = 'gv-tasting-v2';
 const OPTIK_TAGS = ['Dichte Blüte','Kristallin / viele Trichome','Orange Pistille','Violett blush','Sauber getrimmt','Grober Trim','Zu trocken','Zu feucht','Viele Blätter / Stängel'];
-const GESCHMACK_TAGS = ['Süß','Fruchtig','Erdig','Holzig','Zitrus','Pfeffrig','Blumig','Harzig','Käse / Ferment','Grasig / Heu','Minze','Schokolade'];
+const GESCHMACK_TAGS = ['Süß','Fruchtig','Erdig','Holzig','Zitrus','Pfeffrig','Blumig','Harzig','Käse / Ferment','Grasig / Heu','Minze','Schokolade','Diesel','Skunk','Harsch'];
 const WIRKUNG_TAGS = ['Entspannt','Euphorisch','Kreativ','Fokussiert','Schläfrig','Gesprächig','Körperlich / Couch-Lock','Ganzkörper-Wärme'];
 const NEBENWIRKUNG_TAGS = ['Mundtrockenheit','Rote Augen','Schwindel','Herzklopfen','Kopfschmerzen','Paranoia','Konzentrationsprobleme','Appetit ↑'];
 const TERPENES = ['Myrcen (erdig)','Limonen (Zitrus)','Caryophyllen (pfeffrig)','Pinen (Kiefer)','Linalool (Blumen)','Terpinolen (tropisch)','Humulen (Hopfen)','keine Ahnung'];
 const GENETIK = ['Indica','Sativa','Hybrid'];
+const CHEMOVAR = [
+  { k:'I',   l:'Typ I (THC-dominant)',        d:'stark psychoaktiv' },
+  { k:'II',  l:'Typ II (ausgewogen / balanciert)', d:'' },
+  { k:'III', l:'Typ III (CBD-dominant)',      d:'nicht psychoaktiv' }
+];
+const HERKUNFT = ['Dr. Dealer','Blumentopf','Garten','Straße'];
+function chemLabel(k){ const c = CHEMOVAR.find(x => x.k === k); return c ? c.l : ''; }
 let S = load();
 function load(){ try { return JSON.parse(localStorage.getItem(LS)) || fresh(); } catch(e){ return fresh(); } }
 function fresh(){ return { password:'', members:[], session:null, ratings:{}, history:[] }; }
 function save(){ localStorage.setItem(LS, JSON.stringify(S)); }
 function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function newRating(){ return { optik:3, optikTags:[], geschmack:[], wirkung:[], neben:[], guess:{ strain:'', terpene:'', thc:null, genetik:'', notes:'' } }; }
+function newRating(){ return { optik:3, optikTags:[], geschmack:[], wirkung:[], neben:[], guess:{ strain:'', terpene:'', thc:null, genetik:'', chemovar:'', herkunft:'', notes:'' } }; }
 
 /* ---------- Logo ---------- */
 function logo(size){ return `<span class="logo" style="font-size:${size||'1.5rem'}"><span class="g">G</span><span class="r">V</span><span class="y">S</span></span>`; }
@@ -124,7 +150,7 @@ function render(){
   if (sessionStorage.getItem('gv-auth') !== '1' || !S.password) { renderAuth(); return; }
   document.getElementById('nav').classList.remove('hidden');
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  ({ tasting: renderTasting, reveal: renderReveal, score: renderScore, setup: renderSetup })[view]();
+  ({ tasting: renderTasting, reveal: renderReveal, score: renderScore, install: renderInstall, setup: renderSetup })[view]();
   window.scrollTo(0,0);
 }
 
@@ -146,6 +172,13 @@ function tagGroup(title, arrKey, tags, neg){
   const chosen = (p && p[arrKey]) || [];
   const chips = tags.map(t => `<span class="chip ${chosen.includes(t) ? 'on' + (neg ? ' neg' : '') : ''}" onclick="toggleTag('${arrKey}','${esc(t)}')">${t}</span>`).join('');
   return `<h3>${title}</h3><div class="tags">${chips}</div>`;
+}
+/* Einfachauswahl-Chips (Chemovar / Herkunft); Klick auf aktive Auswahl hebt sie wieder auf */
+function chemChips(cur, fn){
+  return CHEMOVAR.map(c => `<span class="chip ${cur === c.k ? 'on' : ''}" onclick="${fn}('chemovar','${c.k}')">${c.l}${c.d ? ' <small>· ' + c.d + '</small>' : ''}</span>`).join('');
+}
+function herkChips(cur, fn){
+  return HERKUNFT.map(h => `<span class="chip ${cur === h ? 'on' : ''}" onclick="${fn}('herkunft','${esc(h)}')">${h}</span>`).join('');
 }
 
 /* ---------- Setup ---------- */
@@ -197,6 +230,77 @@ function importData(inp){
   r.readAsText(f);
 }
 
+/* ---------- Installieren (PWA auf den Home-Bildschirm) ---------- */
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; if (view === 'install' && document.getElementById('app')) render(); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; if (view === 'install') render(); });
+function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; }
+function platform(){
+  const ua = navigator.userAgent || '';
+  const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  if (/iPhone|iPad|iPod/.test(ua) || iPadOS) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'other';
+}
+function doInstall(){
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.finally(() => { deferredPrompt = null; render(); });
+}
+function copyLink(){
+  const url = location.href.split('#')[0];
+  const done = () => { const b = document.getElementById('cpy'); if (b) b.textContent = '✅ Link kopiert'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => prompt('Link kopieren:', url));
+  else prompt('Link kopieren:', url);
+}
+const ICON_SHARE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Teilen"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>`;
+const ICON_PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Plus"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>`;
+const ICON_DOTS = `<svg viewBox="0 0 24 24" fill="currentColor" aria-label="Menü"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>`;
+function renderInstall(){
+  const pf = platform();
+  const badge = '<span class="badge">Dein Gerät</span>';
+  const android = `
+    <div class="card">
+      <h2 style="margin-top:0">🤖 Android (Chrome) ${pf === 'android' ? badge : ''}</h2>
+      ${deferredPrompt ? `<button style="width:100%" onclick="doInstall()">📲 Jetzt installieren</button><p class="hint">Ein Tipp genügt – Chrome fragt noch einmal kurz nach. Alternativ die Schritte unten.</p>` : ''}
+      <ol class="steps">
+        <li>Diese Seite in <b>Chrome</b> öffnen (nicht in einem WhatsApp- oder Mail-Browser).</li>
+        <li>Oben rechts auf das Menü ${ICON_DOTS} (drei Punkte) tippen.</li>
+        <li><b>„App installieren“</b> bzw. <b>„Zum Startbildschirm hinzufügen“</b> wählen.</li>
+        <li>Mit <b>„Installieren“</b> bestätigen.</li>
+        <li>Das Icon <b>GV-S</b> liegt jetzt auf dem Startbildschirm oder in der App-Liste – von dort starten.</li>
+      </ol>
+    </div>`;
+  const ios = `
+    <div class="card">
+      <h2 style="margin-top:0">🍎 iPhone / iPad (Safari) ${pf === 'ios' ? badge : ''}</h2>
+      <ol class="steps">
+        <li>Diese Seite in <b>Safari</b> öffnen (nicht im Chrome- oder WhatsApp-Browser).</li>
+        <li>Unten (iPad: oben) auf <b>Teilen</b> ${ICON_SHARE} tippen – das Quadrat mit Pfeil nach oben.</li>
+        <li>Im Menü nach unten scrollen und <b>„Zum Home-Bildschirm“</b> ${ICON_PLUS} wählen.</li>
+        <li>Der Name <b>GV-S</b> ist vorbelegt – oben rechts auf <b>„Hinzufügen“</b> tippen.</li>
+        <li>Das Icon liegt jetzt auf dem Home-Bildschirm – von dort starten.</li>
+      </ol>
+      <p class="hint">Findest du den Eintrag nicht: Im Teilen-Menü ganz unten auf „Aktionen bearbeiten“ tippen und „Zum Home-Bildschirm“ aktivieren. Ab iOS 16.4 geht es teils auch in anderen Browsern über Teilen.</p>
+    </div>`;
+  const cards = pf === 'ios' ? ios + android : android + ios;
+  app.innerHTML = `
+    ${header('📲 App installieren', 'GV-S auf den Home-Bildschirm bringen')}
+    <div class="card ${isStandalone() ? 'installed' : ''}">
+      <div class="row" style="gap:14px">
+        <img class="appicon fit" src="icon-192.png" alt="GV-S Icon" />
+        <div>
+          ${isStandalone()
+            ? '<b class="ok">✅ Die App läuft bereits als installierte App.</b><p class="note" style="margin:4px 0 0">Du nutzt GV-S direkt vom Home-Bildschirm.</p>'
+            : '<b>Starte GV-S wie eine normale App</b><p class="note" style="margin:4px 0 0">Ohne Adresszeile, im Vollbild und auch offline nutzbar.</p>'}
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="cpy" onclick="copyLink()">🔗 Link zur App kopieren</button></div>
+      <p class="hint">Tipp: Link per Messenger an die Runde schicken, dann in Safari bzw. Chrome öffnen.</p>
+    </div>
+    ${cards}`;
+}
+
 /* ---------- Tasting ---------- */
 function renderTasting(){
   if (!S.session) { app.innerHTML = `${header('👃 Verkosten','Noch keine laufende Runde')}
@@ -226,6 +330,14 @@ function renderTasting(){
       ${tagGroup('Wirkung','wirkung',WIRKUNG_TAGS)}
       ${tagGroup('Nebenwirkungen','neben',NEBENWIRKUNG_TAGS,true)}
     </div>
+    <div class="card"><h2 style="margin-top:0">🧬 Chemovar</h2>
+      <p class="hint">Welcher Chemovar-Typ ist es deiner Meinung nach? (Antippen wählt, nochmal antippen hebt auf)</p>
+      <div class="tags">${chemChips(p.guess.chemovar, 'setGuess')}</div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">📍 Herkunft</h2>
+      <p class="hint">Woher stammt die Probe deiner Meinung nach?</p>
+      <div class="tags">${herkChips(p.guess.herkunft, 'setGuess')}</div>
+    </div>
     <div class="card"><h2 style="margin-top:0">🤔 Dein Tipp</h2>
       <input placeholder="Vermutete Sorte" value="${esc(p.guess.strain || '')}" onchange="setGuess('strain', this.value)" />
       <p class="hint">Vermutete Genetik:</p><div class="tags">${genOpts}</div>
@@ -240,7 +352,12 @@ function header(h, sub){ return `<h1>${h}</h1><p class="sub">${sub}</p>`; }
 function me(){ return currentUser || S.members[0]?.name || ''; }
 let currentUser = null;
 function setOptik(v){ const p = myRating(); if (!p) return; p.optik = parseFloat(v); document.getElementById('v-optik').textContent = parseFloat(v).toFixed(1); save(); }
-function setGuess(k, v){ const p = myRating(); if (!p) return; p.guess[k] = v; save(); if (k === 'genetik') render(); }
+function setGuess(k, v){
+  const p = myRating(); if (!p) return;
+  if ((k === 'chemovar' || k === 'herkunft') && p.guess[k] === v) v = '';
+  p.guess[k] = v; save();
+  if (k === 'genetik' || k === 'chemovar' || k === 'herkunft') render();
+}
 function startSession(){
   const code = document.getElementById('probe').value.trim(); if (!code) return;
   S.session = { code, started: new Date().toISOString() }; save(); render();
@@ -271,15 +388,22 @@ function renderReveal(){
       <input placeholder="Züchter / Hersteller" value="${esc(man.breeder || '')}" onchange="setMan('breeder', this.value)" />
       <input type="number" step="0.1" placeholder="THC-Gehalt %" value="${man.thc ?? ''}" onchange="setMan('thc', parseFloat(this.value))" />
       <p class="hint">Genetik (Indica / Sativa / Hybrid):</p><div class="tags">${genOpts}</div>
+      <p class="hint">Chemovar:</p><div class="tags">${chemChips(man.chemovar, 'setMan')}</div>
+      <p class="hint">Herkunft:</p><div class="tags">${herkChips(man.herkunft, 'setMan')}</div>
       <p class="hint">Dominantes Terpen:</p><div class="tags">${terpens}</div>
       <div class="row" style="margin-top:10px"><button onclick="finishSession()">🏁 Auswerten & archivieren</button></div>
     </div>
     <div class="card"><h2 style="margin-top:0">Tipps der Runde</h2>
-      ${S.members.map(p => { const r = S.ratings[p.name]?.[code]; const g = r?.guess; if (!g || (!g.strain && !g.genetik)) return '';
-        return `<div class="person"><span style="flex:1;font-size:.85rem">${esc(p.name)} tippte: <b>${esc(g.strain || '?')}</b>${g.genetik ? ' · ' + esc(g.genetik) : ''}${g.terpene ? ' · ' + esc(g.terpene.split(' (')[0]) : ''}${g.thc != null && !isNaN(g.thc) ? ' · ' + g.thc + ' % THC' : ''}</span></div>`; }).join('') || '<p class="note">Keine Tipps abgegeben.</p>'}
+      ${S.members.map(p => { const r = S.ratings[p.name]?.[code]; const g = r?.guess; if (!g || (!g.strain && !g.genetik && !g.chemovar && !g.herkunft)) return '';
+        return `<div class="person"><span style="flex:1;font-size:.85rem">${esc(p.name)} tippte: <b>${esc(g.strain || '?')}</b>${g.genetik ? ' · ' + esc(g.genetik) : ''}${g.chemovar ? ' · Typ ' + esc(g.chemovar) : ''}${g.herkunft ? ' · ' + esc(g.herkunft) : ''}${g.terpene ? ' · ' + esc(g.terpene.split(' (')[0]) : ''}${g.thc != null && !isNaN(g.thc) ? ' · ' + g.thc + ' % THC' : ''}</span></div>`; }).join('') || '<p class="note">Keine Tipps abgegeben.</p>'}
     </div>`;
 }
-function setMan(k, v){ S.session.manufacturer = S.session.manufacturer || {}; S.session.manufacturer[k] = v; save(); if (k === 'genetik' || k === 'terpene') render(); }
+function setMan(k, v){
+  S.session.manufacturer = S.session.manufacturer || {};
+  if ((k === 'chemovar' || k === 'herkunft') && S.session.manufacturer[k] === v) v = '';
+  S.session.manufacturer[k] = v; save();
+  if (k === 'genetik' || k === 'terpene' || k === 'chemovar' || k === 'herkunft') render();
+}
 function finishSession(){
   const sess = S.session, code = sess.code, man = sess.manufacturer || {};
   if (!man.strain) { alert('Bitte mindestens die Sorte eintragen.'); return; }
@@ -315,7 +439,7 @@ function renderScore(){
       : '<p class="note">Noch keine abgeschlossenen Runden. Erst verkosten, dann enthüllen – dann steht hier, wer den besten Gaumen hat. 🍷</p>'}</div>
     <div class="card"><h2 style="margin-top:0">Archiv</h2>
       ${S.history.map(h => `<div class="card" style="background:var(--card2)">
-        <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''} ${h.manufacturer?.genetik ? `<span class="pill">${esc(h.manufacturer.genetik)}</span>` : ''}
+        <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''} ${h.manufacturer?.genetik ? `<span class="pill">${esc(h.manufacturer.genetik)}</span>` : ''} ${h.manufacturer?.chemovar ? `<span class="pill">Typ ${esc(h.manufacturer.chemovar)}</span>` : ''} ${h.manufacturer?.herkunft ? `<span class="pill">${esc(h.manufacturer.herkunft)}</span>` : ''}
         <table style="margin-top:8px"><tr><th>Optik Ø</th></tr><tr><td class="num">${h.averages?.Optik ?? '–'}</td></tr></table>
         ${Object.entries(h.scores || {}).map(([p, s]) => `<p class="note" style="margin:6px 0 0">${esc(p)}: <b>${s.pts} Pkt.</b> ${s.why.length ? '· ' + esc(s.why.join(', ')) : ''}</p>`).join('')}
       </div>`).join('') || '<p class="note">Leer.</p>'}</div>`;
