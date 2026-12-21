@@ -143,15 +143,19 @@ function login(){
 }
 
 /* ---------- Views ---------- */
-function go(v){ view = v; render(); }
 let view = 'tasting';
+let jumpToTop = true; /* nur beim echten Ansichtswechsel nach oben scrollen */
+
+function go(v){ view = v; jumpToTop = true; render(); }
 
 function render(){
   if (sessionStorage.getItem('gv-auth') !== '1' || !S.password) { renderAuth(); return; }
+  const y = jumpToTop ? 0 : window.scrollY;
   document.getElementById('nav').classList.remove('hidden');
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   ({ tasting: renderTasting, reveal: renderReveal, score: renderScore, install: renderInstall, setup: renderSetup })[view]();
-  window.scrollTo(0,0);
+  window.scrollTo(0, y);
+  jumpToTop = false;
 }
 
 function myRating(){
@@ -206,7 +210,7 @@ function renderSetup(){
       <div class="row"><button class="ghost" onclick="exportData()">⬇️ Export (JSON)</button>
         <button class="ghost" onclick="document.getElementById('imp').click()">⬆️ Import</button></div>
       <input type="file" id="imp" accept=".json" class="hidden" onchange="importData(this)" />
-      <p class="note">Alle Daten liegen lokal im Browser jedes Geräts. Für die Auswertung am PC: Export auf dem Handy, Import am PC (oder umgekehrt).</p>
+      <p class="note">Alle Daten liegen lokal im Browser dieses Geräts – auch importierte Runden bleiben dort gespeichert, bis du sie löschst. Beim Import werden die Runden der Datei mit den vorhandenen zusammengeführt (Dubletten werden übersprungen).</p>
       <button class="danger" onclick="if(confirm('Wirklich ALLE Daten löschen?')){ S = fresh(); save(); render(); }">Alles zurücksetzen</button>
     </div>`;
 }
@@ -223,10 +227,27 @@ function exportData(){
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,2)], {type:'application/json'}));
   a.download = 'gvs-tasting-daten.json'; a.click();
 }
+function roundKey(h){ return (h.code||'') + '|' + (h.date||'') + '|' + (h.strain||'').toLowerCase().trim(); }
 function importData(inp){
   const f = inp.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => { try { S = JSON.parse(r.result); save(); render(); alert('Import ok.'); } catch(e){ alert('Keine gültige Datei.'); } };
+  r.onload = () => {
+    let d;
+    try { d = JSON.parse(r.result); } catch(e){ alert('Keine gültige Datei.'); return; }
+    if (!d || typeof d !== 'object') { alert('Keine gültige Datei.'); return; }
+    const imported = Array.isArray(d.history) ? d.history : [];
+    const known = new Set(S.history.map(roundKey));
+    let added = 0;
+    imported.forEach(h => { const k = roundKey(h); if (!known.has(k)) { S.history.push(h); known.add(k); added++; } });
+    if (Array.isArray(d.members)) {
+      const names = new Set(S.members.map(p => p.name));
+      d.members.forEach(p => { if (p && p.name && !names.has(p.name)) { S.members.push({ name: p.name, guest: !!p.guest }); names.add(p.name); } });
+    }
+    if (!S.password && d.password) S.password = d.password;
+    save();
+    go('score');
+    alert('Import ok: ' + added + ' neue Runde(n) übernommen. Alles bleibt lokal auf diesem Gerät gespeichert.');
+  };
   r.readAsText(f);
 }
 
@@ -314,7 +335,7 @@ function renderTasting(){
   app.innerHTML = `
     ${header('👃 Verkosten', `Probe: <b>${esc(sess.code)}</b> · Du bewertest als: <b>${esc(me())}</b>`)}
     <div class="card">
-      <div class="row"><select id="who" onchange="S.ratings[me()] && (me.id = null); currentUser = this.value; save(); render();" style="flex:1">
+      <div class="row"><select id="who" onchange="currentUser = this.value; save(); render();" style="flex:1">
         ${S.members.map(x => `<option ${x.name === me() ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       <p class="note">Nicht dabei? Teilnehmer im Setup anlegen (auch als Gast).</p>
     </div>
@@ -354,9 +375,10 @@ let currentUser = null;
 function setOptik(v){ const p = myRating(); if (!p) return; p.optik = parseFloat(v); document.getElementById('v-optik').textContent = parseFloat(v).toFixed(1); save(); }
 function setGuess(k, v){
   const p = myRating(); if (!p) return;
-  if ((k === 'chemovar' || k === 'herkunft') && p.guess[k] === v) v = '';
+  if ((k === 'chemovar' || k === 'herkunft' || k === 'genetik') && p.guess[k] === v) v = '';
   p.guess[k] = v; save();
-  if (k === 'genetik' || k === 'chemovar' || k === 'herkunft') render();
+  if (k === 'strain' || k === 'thc' || k === 'notes') return; /* kein Neuaufbau nötig */
+  render();
 }
 function startSession(){
   const code = document.getElementById('probe').value.trim(); if (!code) return;
@@ -400,15 +422,17 @@ function renderReveal(){
 }
 function setMan(k, v){
   S.session.manufacturer = S.session.manufacturer || {};
-  if ((k === 'chemovar' || k === 'herkunft') && S.session.manufacturer[k] === v) v = '';
+  if ((k === 'chemovar' || k === 'herkunft' || k === 'genetik') && S.session.manufacturer[k] === v) v = '';
   S.session.manufacturer[k] = v; save();
-  if (k === 'genetik' || k === 'terpene' || k === 'chemovar' || k === 'herkunft') render();
+  if (k === 'strain' || k === 'breeder' || k === 'thc') return;
+  render();
 }
 function finishSession(){
   const sess = S.session, code = sess.code, man = sess.manufacturer || {};
   if (!man.strain) { alert('Bitte mindestens die Sorte eintragen.'); return; }
   // Punkte: Sorte 3 / Genetik-Linie 1 · Genetik-Typ 2 · Terpen 2 · THC ±2% 1
   const scores = {};
+  const guesses = [];
   S.members.forEach(p => {
     const r = S.ratings[p.name]?.[code]; const g = r?.guess; if (!g) return;
     let pts = 0; const why = [];
@@ -419,29 +443,61 @@ function finishSession(){
     if (g.terpene && man.terpene && g.terpene === man.terpene) { pts += 2; why.push('Terpen (+2)'); }
     if (g.thc != null && !isNaN(g.thc) && man.thc != null && !isNaN(man.thc) && Math.abs(g.thc - man.thc) <= 2) { pts += 1; why.push('THC ±2 % (+1)'); }
     scores[p.name] = { pts, why };
+    guesses.push({ name: p.name, guess: g,
+      tags: { optik: r.optikTags || [], geschmack: r.geschmack || [], wirkung: r.wirkung || [], neben: r.neben || [] } });
   });
   S.history.unshift({ date: new Date().toISOString().slice(0,10), code, strain: man.strain, breeder: man.breeder || '', manufacturer: man,
     averages: { Optik: (() => { const vals = S.members.map(x => S.ratings[x.name]?.[code]?.optik).filter(v => v != null);
       return vals.length ? +(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : null; })() },
-    scores, participants: S.members.map(p => p.name) });
+    scores, guesses, participants: S.members.map(p => p.name) });
   Object.keys(S.ratings).forEach(p => delete S.ratings[p][code]);
   S.session = null; save(); go('score');
 }
 
+/* ---------- Vergleich & Punkte ---------- */
+function guessCell(g, key){ const v = g?.guess?.[key]; return (v === null || v === undefined || v === '') ? '–' : esc(String(v)); }
+function thcCell(g){ const v = g?.guess?.thc; return (v == null || isNaN(v)) ? '–' : v + ' %'; }
+function renderComparison(h){
+  const man = h.manufacturer || {};
+  const guesses = h.guesses || [];
+  if (!guesses.length) return '';
+  return `
+    <details style="margin-top:8px">
+      <summary style="cursor:pointer;color:var(--accent);font-weight:700;font-size:.9rem">🔍 Vergleich: Tipps vs. Herstellerangaben</summary>
+      <table style="margin-top:8px">
+        <tr><th>Teilnehmer</th><th>Sorte</th><th>Genetik</th><th>Chemovar</th><th>Herkunft</th><th>Terpen</th><th class="num">THC</th><th class="num">Pkt.</th></tr>
+        <tr style="background:var(--green-dim)"><td><b>Lösung</b></td><td>${esc(man.strain || '–')}</td><td>${esc(man.genetik || '–')}</td>
+          <td>${man.chemovar ? esc(chemLabel(man.chemovar)) : '–'}</td><td>${esc(man.herkunft || '–')}</td>
+          <td>${esc(man.terpene ? man.terpene.split(' (')[0] : '–')}</td><td class="num">${man.thc != null && !isNaN(man.thc) ? man.thc + ' %' : '–'}</td><td class="num">–</td></tr>
+        ${guesses.map(g => `<tr><td>${esc(g.name)}</td>
+          <td>${guessCell(g,'strain')}</td><td>${guessCell(g,'genetik')}</td><td>${guessCell(g,'chemovar') ? esc(chemLabel(g.guess.chemovar)) : '–'}</td>
+          <td>${guessCell(g,'herkunft')}</td><td>${guessCell(g,'terpene') ? esc(String(g.guess.terpene).split(' (')[0]) : '–'}</td>
+          <td class="num">${thcCell(g)}</td><td class="num ok">${h.scores?.[g.name]?.pts ?? '–'}</td></tr>`).join('')}
+      </table>
+      ${guesses.map(g => { const t = g.tags || {}; const det = [];
+        if (t.geschmack?.length) det.push('👅 ' + listSummary(t.geschmack));
+        if (t.wirkung?.length) det.push('⚡ ' + listSummary(t.wirkung));
+        if (t.neben?.length) det.push('⚠️ ' + listSummary(t.neben));
+        if (t.optik?.length) det.push('👁 ' + listSummary(t.optik));
+        return det.length ? `<p class="note" style="margin:6px 0 0"><b>${esc(g.name)}</b>: ${esc(det.join(' · '))}</p>` : ''; }).join('')}
+    </details>`;
+}
 function renderScore(){
   const totals = {};
   S.history.forEach(h => Object.entries(h.scores || {}).forEach(([p, s]) => totals[p] = (totals[p] || 0) + s.pts));
   const board = Object.entries(totals).sort((a,b) => b[1]-a[1]);
   app.innerHTML = `
-    ${header('🏆 Punkte', 'Highscore über alle archivierten Runden')}
+    ${header('🏆 Punkte', 'Highscore über alle archivierten Runden – inkl. importierter')}
     <div class="card">${board.length ? `<table><tr><th>#</th><th>Teilnehmer</th><th class="num">Punkte</th></tr>
       ${board.map(([p, t], i) => `<tr><td>${['🥇','🥈','🥉'][i] || i+1}</td><td>${esc(p)}</td><td class="num ok">${t}</td></tr>`).join('')}</table>`
       : '<p class="note">Noch keine abgeschlossenen Runden. Erst verkosten, dann enthüllen – dann steht hier, wer den besten Gaumen hat. 🍷</p>'}</div>
-    <div class="card"><h2 style="margin-top:0">Archiv</h2>
+    <div class="card"><h2 style="margin-top:0">Archiv & Vergleich</h2>
+      <p class="note">Tippe auf „Vergleich“, um die Tipps der Runde mit den Herstellerangaben gegenüberzustellen. Importierte Runden erscheinen hier ebenfalls und bleiben lokal auf diesem Gerät gespeichert.</p>
       ${S.history.map(h => `<div class="card" style="background:var(--card2)">
         <b>${esc(h.strain)}</b> <span class="pill">${h.date}</span> ${h.breeder ? `<span class="pill">${esc(h.breeder)}</span>` : ''} ${h.manufacturer?.genetik ? `<span class="pill">${esc(h.manufacturer.genetik)}</span>` : ''} ${h.manufacturer?.chemovar ? `<span class="pill">Typ ${esc(h.manufacturer.chemovar)}</span>` : ''} ${h.manufacturer?.herkunft ? `<span class="pill">${esc(h.manufacturer.herkunft)}</span>` : ''}
         <table style="margin-top:8px"><tr><th>Optik Ø</th></tr><tr><td class="num">${h.averages?.Optik ?? '–'}</td></tr></table>
         ${Object.entries(h.scores || {}).map(([p, s]) => `<p class="note" style="margin:6px 0 0">${esc(p)}: <b>${s.pts} Pkt.</b> ${s.why.length ? '· ' + esc(s.why.join(', ')) : ''}</p>`).join('')}
+        ${renderComparison(h)}
       </div>`).join('') || '<p class="note">Leer.</p>'}</div>`;
 }
 
